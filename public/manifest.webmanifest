@@ -1,0 +1,13 @@
+{
+  "name": "DC Office Sahiwal AI Assistant",
+  "short_name": "DC Sahiwal AI",
+  "description": "Your Digital Citizen Facilitation Assistant — Deputy Commissioner Office, Sahiwal. Powered by BITSOL Marketing (Private) Limited.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#006747",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["government", "utilities"],
+  "icons": []
+}

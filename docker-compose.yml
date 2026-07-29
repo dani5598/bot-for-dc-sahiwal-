@@ -1,0 +1,79 @@
+# =============================================================================
+#  DC Office Sahiwal AI Citizen Facilitation Chatbot — Docker Compose
+#  Powered by BITSOL Marketing (Private) Limited
+#
+#  Usage:
+#    cp .env.example .env
+#    docker compose up -d --build
+#    docker compose exec web npx prisma migrate deploy
+#    docker compose exec web npm run db:seed
+# =============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: dc-sahiwal-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dc_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dc_password}
+      POSTGRES_DB: ${POSTGRES_DB:-dc_sahiwal_assistant}
+    volumes:
+      - dc_pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dc_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: dc-sahiwal-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - dc_redisdata:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dc-sahiwal-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dc_user}:${POSTGRES_PASSWORD:-dc_password}@db:5432/${POSTGRES_DB:-dc_sahiwal_assistant}?schema=public
+      REDIS_URL: redis://redis:6379
+      UPLOAD_DIR: /app/uploads
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    volumes:
+      # Uploaded forms and AI-training documents must survive a rebuild.
+      - dc_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  dc_pgdata:
+  dc_redisdata:
+  dc_uploads:

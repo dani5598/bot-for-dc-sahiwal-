@@ -1,0 +1,511 @@
+// =============================================================================
+//  DC Office Sahiwal AI Citizen Facilitation Chatbot — Prisma schema
+//  Powered by BITSOL Marketing (Private) Limited
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- Enums -----
+
+enum Role {
+  CITIZEN
+  EDITOR
+  OPERATOR
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum Language {
+  EN
+  UR
+  PA
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ComplaintCategory {
+  REVENUE
+  LAND_DISPUTE
+  NADRA
+  BIRTH_DEATH
+  MARRIAGE
+  CORRUPTION
+  PUBLIC_SERVICE
+  ARMS_LICENSE
+  CHARACTER_CERTIFICATE
+  ENCROACHMENT
+  STAFF_CONDUCT
+  OTHER
+}
+
+enum ComplaintStatus {
+  RECEIVED
+  UNDER_REVIEW
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum ServiceType {
+  DOMICILE
+  BIRTH_CERTIFICATE
+  DEATH_CERTIFICATE
+  MARRIAGE_REGISTRATION
+  MUTATION
+  FARD
+  LAND_RECORD
+  REVENUE_CERTIFICATE
+  ARMS_LICENSE
+  CHARACTER_CERTIFICATE
+  NOC
+  ATTESTATION
+  OTHER
+}
+
+enum RequestStatus {
+  SUBMITTED
+  DOCUMENTS_PENDING
+  IN_PROGRESS
+  APPROVED
+  REJECTED
+  DELIVERED
+}
+
+enum AnnouncementType {
+  NOTICE
+  PRESS_RELEASE
+  EMERGENCY
+  HOLIDAY
+  GENERAL
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  PUSH
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+enum TrainingDocStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+
+// ------------------------------------------------------------- Identity -----
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String?  @unique
+  phone        String?  @unique
+  cnic         String?  @unique
+  passwordHash String?
+  role         Role     @default(CITIZEN)
+  language     Language @default(EN)
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  conversations    Conversation[]
+  complaints       Complaint[]
+  serviceRequests  ServiceRequest[]
+  tickets          Ticket[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  feedback         Feedback[]
+  trainingDocs     TrainingDocument[]
+
+  @@index([role])
+}
+
+// ------------------------------------------------------------- Chat ----------
+
+model Conversation {
+  id        String    @id @default(cuid())
+  reference String    @unique
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  title     String?
+  language  Language  @default(EN)
+  /// "web" | "whatsapp"
+  channel   String    @default("web")
+  /// WhatsApp phone number (wa_id) or other channel-specific identifier.
+  channelUserId String?
+  summary   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  messages Message[]
+  tickets  Ticket[]
+
+  @@index([userId])
+  @@index([channel])
+  @@index([channelUserId])
+  @@index([createdAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           ChatRole
+  content        String
+  tokens         Int?
+  /// Assistant latency in milliseconds, used for the average-response metric.
+  responseMs     Int?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+// --------------------------------------------------------- Ticketing ---------
+
+model Ticket {
+  id             String       @id @default(cuid())
+  reference      String       @unique
+  subject        String
+  description    String
+  status         TicketStatus @default(OPEN)
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([status])
+}
+
+// -------------------------------------------------------- Complaints ---------
+
+model Complaint {
+  id          String            @id @default(cuid())
+  reference   String            @unique
+  category    ComplaintCategory
+  status      ComplaintStatus   @default(RECEIVED)
+  description String
+  location    String?
+  latitude    Float?
+  longitude   Float?
+  department  String?
+  attachments Attachment[]
+  userId      String?
+  user        User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([status])
+  @@index([category])
+}
+
+model Attachment {
+  id          String     @id @default(cuid())
+  url         String
+  mimeType    String
+  fileName    String?
+  complaintId String?
+  complaint   Complaint? @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+}
+
+// ------------------------------------------------------ Service Requests -----
+
+model ServiceRequest {
+  id        String        @id @default(cuid())
+  reference String        @unique
+  type      ServiceType
+  status    RequestStatus @default(SUBMITTED)
+  applicant String
+  cnic      String
+  details   String?
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([status])
+  @@index([type])
+}
+
+// ---------------------------------------------------- Knowledge Base ---------
+
+model KnowledgeEntry {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  category  String
+  question  String
+  answer    String
+  keywords  String[]
+  language  Language @default(EN)
+  isActive  Boolean  @default(true)
+  /// Surfaced on the public FAQ list as well as used for retrieval.
+  isFaq     Boolean  @default(false)
+  sortOrder Int      @default(0)
+  /// Set when the entry was generated from an approved AI-training document.
+  sourceDocId String?
+  sourceDoc   TrainingDocument? @relation(fields: [sourceDocId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([language])
+  @@index([isFaq])
+  @@index([sourceDocId])
+}
+
+// --------------------------------------------------------- Departments -------
+
+model Department {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  nameUr      String?
+  namePa      String?
+  description String?
+  /// Designation of the officer in charge, e.g. "Assistant Commissioner (General)".
+  headTitle   String?
+  headName    String?
+  phone       String?
+  email       String?
+  location    String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  services Service[]
+
+  @@index([isActive])
+}
+
+model Service {
+  id           String     @id @default(cuid())
+  slug         String     @unique
+  title        String
+  titleUr      String?
+  titlePa      String?
+  description  String
+  descriptionUr String?
+  descriptionPa String?
+  procedure    String?
+  documents    String[]
+  fee          String?
+  processingTime String?
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  isActive     Boolean    @default(true)
+  sortOrder    Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([departmentId])
+  @@index([isActive])
+}
+
+// --------------------------------------------------------- Content -----------
+
+model Announcement {
+  id          String           @id @default(cuid())
+  title       String
+  titleUr     String?
+  titlePa     String?
+  body        String
+  bodyUr      String?
+  bodyPa      String?
+  type        AnnouncementType @default(GENERAL)
+  isPublished Boolean          @default(true)
+  isPinned    Boolean          @default(false)
+  isArchived  Boolean          @default(false)
+  publishedAt DateTime         @default(now())
+  scheduledAt DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([isPublished])
+  @@index([isPinned])
+  @@index([isArchived])
+  @@index([scheduledAt])
+}
+
+model DownloadableForm {
+  id            String   @id @default(cuid())
+  title         String
+  titleUr       String?
+  titlePa       String?
+  description   String?
+  descriptionUr String?
+  fileUrl       String
+  fileName      String
+  mimeType      String   @default("application/pdf")
+  category      String
+  isActive      Boolean  @default(true)
+  downloadCount Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([category])
+  @@index([isActive])
+}
+
+model EmergencyContact {
+  id          String   @id @default(cuid())
+  name        String
+  nameUr      String?
+  namePa      String?
+  phone       String
+  altPhone    String?
+  category    String
+  description String?
+  isFeatured  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+  @@index([isActive])
+}
+
+model Feedback {
+  id             String   @id @default(cuid())
+  /// 1–5 citizen satisfaction rating.
+  rating         Int
+  comment        String?
+  language       Language @default(EN)
+  channel        String   @default("web")
+  conversationRef String?
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+
+  @@index([rating])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------- AI Training ------------
+
+model TrainingDocument {
+  id          String            @id @default(cuid())
+  title       String
+  /// Notification, SOP, circular, citizen charter, policy, service manual, FAQ…
+  docType     String            @default("OTHER")
+  /// Knowledge-base category the derived entries are filed under.
+  category    String            @default("General Information")
+  fileName    String
+  fileUrl     String
+  mimeType    String
+  sizeBytes   Int               @default(0)
+  status      TrainingDocStatus @default(PENDING)
+  language    Language          @default(EN)
+  /// Plain text extracted from the upload, used to derive knowledge entries.
+  extractedText String?
+  /// Number of knowledge-base entries created when the document was approved.
+  entriesCreated Int            @default(0)
+  uploadedBy  String?
+  uploader    User?             @relation(fields: [uploadedBy], references: [id], onDelete: SetNull)
+  approvedBy  String?
+  approvedAt  DateTime?
+  processedAt DateTime?
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  knowledgeEntries KnowledgeEntry[]
+
+  @@index([status])
+  @@index([docType])
+}
+
+// ---------------------------------------------------- Notifications ----------
+
+model Notification {
+  id        String              @id @default(cuid())
+  channel   NotificationChannel
+  status    NotificationStatus  @default(QUEUED)
+  to        String
+  subject   String?
+  body      String
+  userId    String?
+  user      User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sentAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  @@index([status])
+}
+
+// ----------------------------------------------------- Audit / Analytics -----
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  entity    String?
+  entityId  String?
+  metadata  Json?
+  ipAddress String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([action])
+  @@index([createdAt])
+}
+
+/// Key/value store backing Admin → Settings and Admin → Language Management.
+/// Values are JSON so a setting can hold a scalar, a list or a nested object.
+model Setting {
+  key       String   @id
+  value     Json
+  group     String   @default("general")
+  label     String?
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@index([group])
+}
+
+model AnalyticsDaily {
+  id                String   @id @default(cuid())
+  date              DateTime @unique @db.Date
+  visitors          Int      @default(0)
+  conversations     Int      @default(0)
+  messages          Int      @default(0)
+  complaints        Int      @default(0)
+  serviceRequests   Int      @default(0)
+  whatsappMessages  Int      @default(0)
+  avgResponseMs     Int      @default(0)
+  satisfactionScore Float    @default(0)
+  languageEn        Int      @default(0)
+  languageUr        Int      @default(0)
+  languagePa        Int      @default(0)
+  createdAt         DateTime @default(now())
+}

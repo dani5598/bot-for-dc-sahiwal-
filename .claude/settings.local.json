@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(npx tsc --noEmit 2>&1)",
+      "PowerShell(npx tsc --noEmit; Write-Output \"EXIT=$LASTEXITCODE\")",
+      "PowerShell(npm run build 2>&1)",
+      "PowerShell(New-Item -ItemType Directory -Force \"prisma\\\\migrations\\\\20260729000000_init\" | Out-Null; npx prisma migrate diff --from-empty --to-schema-datamodel prisma\\\\schema.prisma --script > \"prisma\\\\migrations\\\\20260729000000_init\\\\migration.sql\"; Write-Output \"EXIT=$LASTEXITCODE\"; \\(Get-Content \"prisma\\\\migrations\\\\20260729000000_init\\\\migration.sql\" | Measure-Object -Line\\).Lines)",
+      "PowerShell(Get-Content \"prisma\\\\migrations\\\\20260729000000_init\\\\migration.sql\" -TotalCount 25; Write-Output \"---\"; \\(Get-Content \"prisma\\\\migrations\\\\20260729000000_init\\\\migration.sql\" | Measure-Object -Line\\).Lines)",
+      "PowerShell(Remove-Item -Recurse -Force .next -ErrorAction SilentlyContinue; npx tsc --noEmit; Write-Output \"TYPECHECK_EXIT=$LASTEXITCODE\")",
+      "PowerShell($out = npx next build 2>&1 | Out-String; Write-Output \"EXIT=$LASTEXITCODE\"; $out -split \"`n\" | Where-Object { $_ -match 'error|Error|warn|Warning|Compiled|Failed|✓|✗' } | Select-Object -First 30)",
+      "PowerShell($out = npx next build 2>&1 | Out-String; $lines = $out -split \"`n\"; $i = \\($lines | Select-String -Pattern 'Compiled with warnings' | Select-Object -First 1\\).LineNumber; $lines[\\($i-1\\)..\\([Math]::Min\\($i+25, $lines.Count-1\\)\\)])",
+      "PowerShell(Remove-Item -Recurse -Force .next -ErrorAction SilentlyContinue; npx tsc --noEmit; Write-Output \"TYPECHECK=$LASTEXITCODE\"; $out = npx next build 2>&1 | Out-String; Write-Output \"BUILD=$LASTEXITCODE\"; $out -split \"`n\" | Select-String -Pattern 'bcryptjs|Compiled|Middleware\\\\s' | Select-Object -First 10)",
+      "Bash(node -e \"const p=require\\('./node_modules/jose/package.json'\\); console.log\\(JSON.stringify\\(p.exports, null, 1\\)\\); console.log\\('version', p.version\\)\")",
+      "PowerShell(Remove-Item -Recurse -Force .next -ErrorAction SilentlyContinue; npx tsc --noEmit; Write-Output \"TYPECHECK=$LASTEXITCODE\"; $out = npx next build 2>&1 | Out-String; Write-Output \"BUILD=$LASTEXITCODE\"; $out -split \"`n\" | Select-String -Pattern 'warning|Compiled|Middleware\\\\s|not supported' | Select-Object -First 10)",
+      "PowerShell(npx tsc --noEmit; Write-Output \"TYPECHECK=$LASTEXITCODE\"; npx next lint 2>&1 | Select-Object -Last 15)"
+    ]
+  }
+}
